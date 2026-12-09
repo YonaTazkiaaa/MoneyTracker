@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dompetku</title>
+<meta name="claude:search" content="Dashboard keuangan pribadi dalam Rupiah: saldo semua rekening bank dan e-money, pemasukan, pengeluaran dan uang yang tersimpan per minggu atau per bulan. Ada target dalam grafik lingkaran, grafik garis perbandingan tiap minggu, diagram kategori pengeluaran, daftar langganan bulanan, dan impor rekening koran (PDF, CSV, Excel). Mirip aplikasi money tracker, expense tracker, budgeting app atau buku kas digital.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, exact personal-finance desk, newspaper-graphics clarity
+   IDEA: a bank passbook turned into a dashboard: balances, targets, ruled ledger
+   PICTURE: full-width green band with the total balance and three target rings
+   COLOUR/TYPE: white, ink, signal green band; blue = masuk, orange = keluar; Space Grotesk + Inter
+   LAYOUT: band (saldo + KPI + rings) → weekly lines + category donut → accounts + subscriptions → import + ledger */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e6f2ea);--mut:light-dark(#58615c,#95a89d);--band:light-dark(#00a862,#0b3d26);--gd:light-dark(#00804a,#3ddc94);--mist:light-dark(#eef8f2,#0e2419);--line:light-dark(#e1e6e3,#1d3529);--card:light-dark(#fff,#0b1d14);--in:light-dark(#257de0,#338ced);--out:light-dark(#f47230,#e76624);--bad:light-dark(#c9372a,#ff7d6e);--k1:light-dark(#257de0,#338ced);--k2:light-dark(#f47230,#e76624);--k3:light-dark(#00b894,#00a888);--k4:light-dark(#f2a600,#d28e05);--k5:light-dark(#ee7fac,#e24d8b);--k6:light-dark(#008a17,#0aac23);--k7:light-dark(#6a4ce2,#9887ef);--k8:light-dark(#ec4647,#eb6263);--k0:light-dark(#a3aba7,#5c6b63)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.01em}
+h2{font-size:22px;margin:0 0 4px;line-height:1.15}h3{font-size:16px;margin:0}
+.band{padding:clamp(24px,4vw,52px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 16px}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--gd);outline-offset:2px}
+.muted{color:var(--mut);font-size:14px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2.2vw,24px)}
+.fig{position:relative;min-height:280px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#gate{position:fixed;inset:0;z-index:40;background:var(--band);color:#fff;display:grid;place-items:center;padding:24px}
+#gate[hidden]{display:none}
+#gate .box{max-width:420px;text-align:center}
+#gate h1{font-size:clamp(40px,8vw,64px);margin:0 0 8px;line-height:1}
+#gate p{opacity:.9;margin:0 0 22px}
+#gate button{background:#fff;color:#04140b;border:0;font-weight:600;padding:0 22px;min-height:50px;display:inline-flex;align-items:center;gap:10px}
+#gate .sm{font-size:13px;opacity:.8;margin-top:18px}
+</style>
+<div id="gate"><div class="box"><h1>Dompetku</h1><p id="gmsg">Catatan keuangan pribadi untuk keluarga dan teman. Masuk dengan akun Google yang sudah didaftarkan.</p>
+<button id="gin"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.5 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6C12.3 13.4 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.4 28.8c-.5-1.4-.8-3-.8-4.8s.3-3.3.8-4.8l-7.8-6C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.4 0-11.7-3.9-13.6-9.6l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg><span>Masuk dengan Google</span></button>
+<div class="sm" id="gsm">Datamu tersimpan aman dan hanya bisa dibuka olehmu.</div></div></div>
+
+<style>
+.top{background:var(--band);color:#fff}
+.hd{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:clamp(18px,3vw,32px)}
+.hd h1{font-size:22px;margin:0}.hd .r{display:flex;gap:8px;flex-wrap:wrap}
+.tb{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.35);color:#fff}
+.tb.pri{background:#fff;color:#04140b;border-color:#fff;font-weight:600}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,52px);align-items:start}
+.per{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+.seg{display:inline-grid;grid-auto-flow:column;background:rgba(0,0,0,.18);border-radius:12px;padding:3px}
+.seg button{border:0;background:transparent;color:inherit;font-weight:500;min-height:38px}
+.seg button[aria-pressed=true]{background:#fff;color:#04140b}
+.nav{display:flex;align-items:center;gap:6px}.nav button{min-width:44px;padding:0}
+#plabel{font-weight:600;min-width:10.5em;text-align:center}
+.lbl{font-size:14px;opacity:.85}
+#bal{font-size:clamp(40px,6.6vw,72px);line-height:1.02;margin:2px 0 20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid rgba(255,255,255,.35)}
+.kpis>div{padding:12px 10px 0 0}.kpis b{display:block;font-family:"Space Grotesk";font-size:clamp(17px,2vw,22px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpis small{display:block;font-size:13px;opacity:.85;line-height:1.35}
+#st{font-size:13px;opacity:.85;margin-top:16px}
+.rings{background:var(--card);color:var(--ink);border-radius:18px;padding:clamp(16px,2.4vw,24px);box-shadow:0 18px 40px rgba(0,40,20,.25)}
+.rings .h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.rings .h button{min-height:36px;font-size:14px;padding:0 12px}
+.rg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;text-align:center}
+.ring{position:relative;width:min(100%,132px);aspect-ratio:1;margin:0 auto 8px}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .c{position:absolute;inset:0;display:grid;place-content:center;line-height:1.1}
+.ring .c b{font-family:"Space Grotesk";font-size:clamp(18px,2.6vw,24px)}
+.rg .t{font-weight:600;font-size:14px}.rg .s{font-size:13px;color:var(--mut)}.rg .s.bad{color:var(--bad);font-weight:600}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.rg{gap:6px}.ring .c span{display:none}}
+</style>
+<header class="band top">
+ <div class="wrap">
+  <div class="hd"><h1>Dompetku</h1>
+   <div class="r"><button class="tb pri" data-open="tx">+ Catat transaksi</button><button class="tb" data-open="imp">Impor rekening koran</button><button class="tb" data-open="mem" id="memBtn" hidden>Anggota</button><button class="tb" id="out" title="Keluar">Keluar</button></div></div>
+  <div class="hero">
+   <div>
+    <div class="per">
+     <div class="seg" role="group" aria-label="Periode"><button data-per="week" aria-pressed="false">Mingguan</button><button data-per="month" aria-pressed="true">Bulanan</button></div>
+     <div class="nav"><button class="tb" id="prev" aria-label="Periode sebelumnya">‹</button><span id="plabel"></span><button class="tb" id="next" aria-label="Periode berikutnya">›</button></div>
+    </div>
+    <div class="lbl">Saldo semua rekening &amp; e-money</div>
+    <div id="bal" class="num">Rp 0</div>
+    <div class="kpis">
+     <div><span class="lbl">Pemasukan</span><b id="kin">Rp 0</b><small id="kin2"></small></div>
+     <div><span class="lbl">Pengeluaran</span><b id="kout">Rp 0</b><small id="kout2"></small></div>
+     <div><span class="lbl">Tersimpan</span><b id="ksave">Rp 0</b><small id="ksave2"></small></div>
+     <div><span class="lbl">Rasio menabung</span><b id="krate">–</b><small>dari pemasukan</small></div>
+    </div>
+    <div id="st">Memuat…</div><div id="who" class="lbl" style="margin-top:2px"></div>
+   </div>
+   <div class="rings">
+    <div class="h"><h3>Target</h3><button data-open="set">Atur target</button></div>
+    <div class="rg" id="rings"></div>
+   </div>
+  </div>
+ </div>
+</header>
+
+<style>
+.charts .wrap{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:clamp(16px,2.6vw,28px)}
+.ch{display:flex;justify-content:space-between;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px}
+.lg{display:flex;gap:14px;font-size:14px;flex-wrap:wrap}.lg span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.4;white-space:nowrap;opacity:0;transition:opacity .12s;z-index:2}
+#tip b{font-weight:600}
+.dn-c{container-type:inline-size}.dn{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:18px;align-items:center}
+.donut{position:relative;aspect-ratio:1}.donut svg{width:100%;height:100%;transform:rotate(-90deg)}
+.donut .c{position:absolute;inset:0;display:grid;place-content:center;text-align:center;line-height:1.15}
+.donut .c b{font-family:"Space Grotesk";font-size:20px}
+#dleg{display:grid;gap:7px;font-size:14px}
+#dleg div{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center}
+#dleg .v{white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}#dleg .p{color:var(--mut);width:3.2em;text-align:right}
+@media(max-width:900px){.charts .wrap{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:520px){.dn{grid-template-columns:minmax(0,1fr)}.donut{max-width:210px;width:100%;margin:0 auto}}
+#dleg span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+<section class="band charts">
+ <div class="wrap">
+  <div class="card">
+   <div class="ch"><div><h2>Perbandingan tiap minggu</h2><div class="muted" id="wksub">Pemasukan dan pengeluaran per minggu (Senin–Minggu)</div></div>
+    <div class="lg"><span><i class="sw" style="background:var(--in)"></i>Pemasukan</span><span><i class="sw" style="background:var(--out)"></i>Pengeluaran</span></div></div>
+   <div class="fig" id="wk"><svg id="wksvg" role="img" aria-label="Grafik garis pemasukan dan pengeluaran per minggu"></svg><div id="tip"></div></div>
+  </div>
+  <div class="card">
+   <h2>Ke mana uangmu pergi</h2><div class="muted" id="dsub"></div>
+   <div class="dn-c"><div class="dn" style="margin-top:14px"><div class="donut"><svg viewBox="0 0 200 200" id="dsvg" role="img" aria-label="Diagram lingkaran pengeluaran per kategori"></svg><div class="c"><b id="dtot">Rp 0</b><span class="muted">pengeluaran</span></div></div><div id="dleg"></div></div></div>
+  </div>
+ </div>
+</section>
+
+<style>
+.two .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,2.6vw,28px)}
+.sh2{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.accs{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.acc{border:1px solid var(--line);border-radius:14px;padding:14px;text-align:left;background:var(--card);display:block;width:100%;min-height:0}
+.acc .k{font-size:12px;color:var(--mut)}.acc .n{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc .b{font-family:"Space Grotesk";font-size:20px;font-weight:600;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc .b.neg{color:var(--bad)}.acc.add{border-style:dashed;display:grid;place-content:center;color:var(--mut);min-height:96px;text-align:center}
+.sub{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.sub .n{font-weight:600}.sub .a{font-family:"Space Grotesk";font-weight:600;white-space:nowrap}
+.chip{font-size:13px;border-radius:999px;padding:4px 10px;min-height:36px;white-space:nowrap}
+.chip.ok{border-color:transparent;background:var(--mist);color:var(--gd);cursor:default}.chip.due{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.subtot{display:flex;justify-content:space-between;gap:10px;padding-top:12px;font-weight:600}
+@media(max-width:900px){.two .wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band two" style="padding-top:0">
+ <div class="wrap">
+  <div class="card"><div class="sh2"><div><h2>Rekening &amp; e-money</h2><div class="muted">Saldo saat ini · ketuk untuk ubah</div></div></div><div class="accs" id="accs"></div></div>
+  <div class="card"><div class="sh2"><div><h2>Langganan bulanan</h2><div class="muted" id="subsub"></div></div><button data-open="sub">+ Tambah</button></div><div id="subs"></div><div class="subtot"><span>Total per bulan</span><span id="subtotal">Rp 0</span></div></div>
+ </div>
+</section>
+
+<style>
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 6px}
+.tools input,.tools select{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
+.tools input{flex:1 1 220px}
+.day{display:flex;justify-content:space-between;font-size:14px;color:var(--mut);padding:18px 0 6px;border-bottom:2px solid var(--ink)}
+.day span:last-child{white-space:nowrap}
+.tx{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.tx .c{font-weight:500}.tx .n{color:var(--mut);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-left:6px;color:var(--mut);white-space:nowrap}
+.tx .a{font-family:"Space Grotesk";font-weight:600;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.tx .a.tf{color:var(--mut)}
+.tx .x{display:flex;gap:2px}.tx .x button{min-width:44px;padding:0 10px;font-size:14px;border-color:transparent;background:transparent;color:var(--mut)}
+.tx .x button:hover{border-color:var(--line);color:var(--ink)}
+.empty{padding:32px 0;text-align:center;color:var(--mut)}.empty button{margin:12px 4px 0}
+.foot{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+@media(max-width:520px){.tx{grid-template-columns:minmax(0,1fr) auto}.tx .x{grid-column:1/-1;justify-content:flex-end;margin-top:-6px}}
+</style>
+<section class="band" style="padding-top:0">
+ <div class="wrap card">
+  <h2>Transaksi</h2><div class="muted" id="lsub"></div>
+  <div class="tools">
+   <input id="q" type="search" placeholder="Cari catatan atau kategori" aria-label="Cari">
+   <select id="ft" aria-label="Jenis"><option value="all">Semua jenis</option><option value="out">Pengeluaran</option><option value="in">Pemasukan</option><option value="tf">Transfer</option></select>
+   <select id="fa" aria-label="Rekening"></select>
+  </div>
+  <div id="list"></div>
+  <div class="foot"><button id="csv">Salin sebagai CSV</button><button id="wipe">Hapus semua transaksi</button></div>
+ </div>
+</section>
+
+<style>
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;justify-content:flex-end}
+#ov[hidden]{display:none}
+.sheet{background:var(--bg);width:min(460px,100%);height:100%;overflow-y:auto;padding:20px clamp(16px,3vw,28px) 40px;box-shadow:-10px 0 40px rgba(0,0,0,.25)}
+.sheet.wide{width:min(980px,100%)}
+.shh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.pf label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
+.pf input,.pf select,.pf textarea{width:100%;min-height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card);font-size:16px}
+.pf textarea{padding:10px 12px;min-height:110px;font:14px/1.4 Inter,sans-serif}
+.pf .big{font-family:"Space Grotesk";font-size:26px;min-height:56px}
+.pf .r2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.pf .seg{background:var(--mist);display:grid;grid-auto-flow:column;grid-auto-columns:1fr;width:100%}
+.pf .seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.acts{display:flex;gap:8px;margin-top:20px}.acts .go{flex:1;background:var(--gd);color:#fff;border:0;font-weight:600}
+.acts .del{color:var(--bad)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.note{background:var(--mist);border-radius:12px;padding:12px 14px;font-size:14px;margin-top:12px}
+.imt{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
+.imt th{text-align:left;font-weight:500;color:var(--mut);border-bottom:1px solid var(--line);padding:6px}
+.imt td{border-bottom:1px solid var(--line);padding:4px 6px;vertical-align:middle}
+.imt td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.imt select{min-height:38px;font-size:14px;width:auto;max-width:150px;padding:0 6px}
+.imt input[type=checkbox]{width:22px;height:22px;min-height:0}
+.imt tr.dup{opacity:.55}.imt .d{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ist{margin-top:12px;font-size:14px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(140px);background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 12px 10px 16px;display:flex;gap:12px;align-items:center;transition:transform .25s;max-width:calc(100vw - 32px);z-index:30}
+#toast.on{transform:translateX(-50%)}#toast button{background:transparent;color:var(--bg);border-color:transparent;font-weight:600;min-height:36px}
+</style>
+<div id="ov" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shT">
+ <div class="shh"><h2 id="shT"></h2><button id="shX">Tutup</button></div>
+
+ <form class="pf" data-p="tx" autocomplete="off">
+  <div class="seg" role="group" aria-label="Jenis"><button type="button" data-t="out">Pengeluaran</button><button type="button" data-t="in">Pemasukan</button><button type="button" data-t="tf">Transfer</button></div>
+  <label for="tamt">Jumlah (Rp)</label><input id="tamt" class="big money" inputmode="numeric" placeholder="0">
+  <div class="r2" id="tio"><div><label for="tcat">Kategori</label><select id="tcat"></select></div><div><label for="tacc">Rekening</label><select id="tacc"></select></div></div>
+  <div class="r2" id="ttf" hidden><div><label for="tfrom">Dari</label><select id="tfrom"></select></div><div><label for="tto">Ke</label><select id="tto"></select></div></div>
+  <label for="tdate">Tanggal</label><input id="tdate" type="date">
+  <label for="tnote">Catatan</label><input id="tnote" maxlength="100" placeholder="mis. makan siang, top up GoPay">
+  <div class="acts"><button type="button" class="del" id="tdel" hidden>Hapus</button><button class="go" id="tgo">Simpan</button></div>
+ </form>
+
+ <form class="pf" data-p="acc" autocomplete="off">
+  <label for="aname">Nama rekening / e-money</label><input id="aname" list="banks" maxlength="40" placeholder="mis. BCA, GoPay">
+  <datalist id="banks"><option>BCA</option><option>Mandiri</option><option>BRI</option><option>BNI</option><option>BSI</option><option>Bank Jago</option><option>SeaBank</option><option>Jenius</option><option>GoPay</option><option>OVO</option><option>DANA</option><option>ShopeePay</option><option>LinkAja</option><option>Tunai</option></datalist>
+  <label for="akind">Jenis</label><select id="akind"><option value="bank">Bank</option><option value="ewallet">E-money / e-wallet</option><option value="cash">Tunai</option></select>
+  <div class="r2"><div><label for="astart">Saldo awal (Rp)</label><input id="astart" class="money" inputmode="numeric" placeholder="0"></div><div><label for="adate">Per tanggal</label><input id="adate" type="date"></div></div>
+  <p class="muted">Transaksi sebelum tanggal ini tidak dihitung ke saldo rekening ini.</p>
+  <div class="acts"><button type="button" class="del" id="adel" hidden>Hapus</button><button class="go">Simpan</button></div>
+ </form>
+
+ <form class="pf" data-p="sub" autocomplete="off">
+  <div class="chips" id="spre"><button type="button" class="chip">Claude</button><button type="button" class="chip">Spotify</button><button type="button" class="chip">Kuota internet</button><button type="button" class="chip">Netflix</button><button type="button" class="chip">YouTube Premium</button><button type="button" class="chip">iCloud</button></div>
+  <label for="sname">Nama langganan</label><input id="sname" maxlength="40">
+  <div class="r2"><div><label for="samt">Biaya per bulan (Rp)</label><input id="samt" class="money" inputmode="numeric" placeholder="0"></div><div><label for="sday">Tanggal tagihan</label><input id="sday" type="number" min="1" max="31" value="1"></div></div>
+  <div class="r2"><div><label for="scat">Kategori</label><select id="scat"><option>Langganan</option><option>Pulsa &amp; kuota</option><option>Tagihan</option></select></div><div><label for="sacc">Dibayar dari</label><select id="sacc"></select></div></div>
+  <div class="acts"><button type="button" class="del" id="sdel" hidden>Hapus</button><button class="go">Simpan</button></div>
+ </form>
+
+ <form class="pf" data-p="set" autocomplete="off">
+  <label for="gw">Batas pengeluaran per minggu (Rp)</label><input id="gw" class="money" inputmode="numeric" placeholder="mis. 750.000">
+  <label for="gm">Batas pengeluaran per bulan (Rp)</label><input id="gm" class="money" inputmode="numeric" placeholder="mis. 3.000.000">
+  <label for="gs">Target tabungan per bulan (Rp)</label><input id="gs" class="money" inputmode="numeric" placeholder="mis. 1.500.000">
+  <p class="muted">Tabungan = pemasukan − pengeluaran. Transfer antar rekeningmu sendiri tidak dihitung. Kosongkan untuk mematikan target.</p>
+  <div class="acts"><button class="go">Simpan target</button></div>
+ </form>
+
+ <form class="pf" data-p="imp" autocomplete="off">
+  <div class="r2"><div><label for="iacc">Rekening koran milik</label><select id="iacc"></select></div><div><label for="ifile">File (PDF, CSV, Excel)</label><input id="ifile" type="file" accept=".pdf,.csv,.txt,.xlsx,.xls" style="padding:10px 12px"></div></div>
+  <div id="ipw" hidden><label for="ipass">PDF ini dikunci kata sandi. Masukkan kata sandinya (hanya dipakai di browsermu untuk membuka file, tidak disimpan)</label><input id="ipass" type="password" autocomplete="off"></div>
+  <details style="margin-top:12px"><summary class="muted" style="cursor:pointer">Atau tempel teks mutasi</summary><textarea id="itext" placeholder="Salin-tempel isi mutasi rekening di sini"></textarea></details>
+  <div class="acts"><button class="go" id="igo">Baca rekening koran</button></div>
+  <div id="ist" class="muted"></div>
+  <div id="iprev"></div>
+ </form>
+ <form class="pf" data-p="mem" autocomplete="off">
+  <p class="muted" style="margin-top:0">Hanya email di daftar ini yang bisa masuk. Setiap anggota punya data sendiri dan tidak bisa melihat data orang lain.</p>
+  <label for="memail">Tambah email Google</label>
+  <div style="display:flex;gap:8px"><input id="memail" type="email" placeholder="nama@gmail.com"><button class="go" style="flex:none;background:var(--gd);color:#fff;border:0;font-weight:600">Tambah</button></div>
+  <div id="mlist" style="margin-top:16px"></div>
+ </form>
+</div></div>
+<div id="toast" role="status"><span id="tmsg"></span><button id="tundo" hidden>Urungkan</button></div>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>

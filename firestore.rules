@@ -1,0 +1,37 @@
+rules_version = '2';
+// Aturan keamanan Dompetku.
+// GANTI "emailkamu@gmail.com" di bawah dengan email Google admin (sama dengan adminEmail di public/config.js).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+    function isAdmin() {
+      return signedIn() && myEmail() == "yonyonaaa357@gmail.com";
+    }
+    function isMember() {
+      return signedIn() && (isAdmin() || exists(/databases/$(database)/documents/allowlist/$(myEmail())));
+    }
+
+    // Daftar email yang boleh masuk. Hanya admin yang bisa mengubahnya.
+    // Anggota hanya bisa mengecek apakah email dirinya sendiri terdaftar.
+    match /allowlist/{email} {
+      allow get: if signedIn() && (isAdmin() || myEmail() == email);
+      allow list, write: if isAdmin();
+    }
+
+    // Data keuangan: setiap orang HANYA bisa membaca & menulis miliknya sendiri.
+    match /users/{uid}/items/{itemId} {
+      allow read, write: if isMember() && request.auth.uid == uid;
+    }
+
+    // Selain itu, semua ditolak.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
