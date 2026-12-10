@@ -245,9 +245,9 @@ $('[data-p=imp]').addEventListener('submit',async e=>{e.preventDefault();derive(
  const go=$('#igo');go.disabled=true;$('#iprev').innerHTML='';
  try{let text=pasted;if(f){$('#ist').textContent='Membuka file…';try{text=await fileText(f,$('#ipass').value)}catch(err){if(err&&err.name==='PasswordException'){$('#ipw').hidden=false;$('#ist').textContent=err.code===2?'Kata sandi salah, coba lagi.':'PDF ini dikunci. Isi kata sandinya lalu klik Baca lagi.';$('#ipass').focus();return}throw err}}
   if((!text||text.trim().length<20)&&!(f&&/\.pdf$/i.test(f.name)&&model&&!$('#ipass').value)){$('#ist').textContent='Tidak ada teks yang bisa dibaca dari file ini.';return}
-  let res=null;const restored=text&&restoreExport(text);if(restored){restored();return}try{res=await aiParse(text,acc,f)}catch(err){console.warn(err);const m=String(err&&err.message||err);if(/429|quota|RESOURCE_EXHAUSTED/i.test(m)){$('#ist').textContent='Kuota gratis Gemini sedang habis. Coba lagi beberapa menit lagi.';}res=null}
+  let res=null;const restored=text&&restoreExport(text);if(restored){restored();return}let aiErr='';try{res=await aiParse(text,acc,f)}catch(err){console.warn(err);const m=String(err&&err.message||err);aiErr=m.slice(0,300);if(/429|quota|RESOURCE_EXHAUSTED/i.test(m)){$('#ist').textContent='Kuota gratis Gemini sedang habis. Coba lagi beberapa menit lagi.';}res=null}
   if(!res||!res.transactions.length){const lp=localParse(text);if(lp&&lp.transactions.length)res=lp}
-  if(!res||!res.transactions.length){$('#ist').textContent=(model?'Belum bisa mengenali transaksinya.':'Gemini belum aktif.')+' Coba file CSV/Excel dari internet banking.';return}
+  if(!res||!res.transactions.length){$('#ist').textContent=(model?'Belum bisa mengenali transaksinya.':'Gemini belum aktif.')+(aiErr?' Pesan Gemini: '+aiErr:(model?' Gemini tidak menemukan transaksi di file ini.':''));return}
   preview(res,acc)}catch(err){$('#ist').textContent='Gagal membaca file: '+(err&&err.message||err)}finally{go.disabled=false}});
 
 function preview(res,acc){IOPEN={ob:res.opening_balance,acc:acc.id};
