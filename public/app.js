@@ -127,7 +127,7 @@ function open(p,id){derive();$$('#ov form').forEach(f=>f.hidden=f.dataset.p!==p)
  const T0={tx:'Catat transaksi',acc:'Rekening',sub:'Langganan',set:'Target',imp:'Impor rekening koran',mem:'Anggota'};if(p==='mem')loadMembers();$('#shT').textContent=T0[p];
  if(p==='tx')openTx(id);if(p==='acc')openAcc(id);if(p==='sub')openSub(id);
  if(p==='set'){$('#gw').value=C.w?C.w.toLocaleString('id-ID'):'';$('#gm').value=C.m?C.m.toLocaleString('id-ID'):'';$('#gs').value=C.s?C.s.toLocaleString('id-ID'):''}
- if(p==='imp'){$('#iacc').innerHTML=A.length?accOpts(A[0].id):'<option value="">Tambah rekening dulu</option>';$('#ist').textContent=A.length?(model?'Rekening koran dibaca oleh Gemini':'Gemini belum aktif, hanya CSV/Excel yang bisa dibaca')+', lalu kamu periksa dulu sebelum disimpan.':'Tambahkan rekening dulu agar transaksi masuk ke rekening yang benar.'}
+ if(p==='imp'){$('#iacc').innerHTML=A.length?accOpts(A[0].id):'<option value="">Tambah rekening dulu</option>';$('#ist').textContent=A.length?((GKEY||model)?'Rekening koran dibaca oleh Gemini':'Gemini belum aktif, hanya CSV/Excel yang bisa dibaca')+', lalu kamu periksa dulu sebelum disimpan.':'Tambahkan rekening dulu agar transaksi masuk ke rekening yang benar.'}
  setTimeout(()=>{const f=$(`#ov form[data-p=${p}] input:not([type=file])`);f&&f.focus()},50)}
 function close(){$('#ov').hidden=true}
 $('#shX').addEventListener('click',close);$('#ov').addEventListener('click',e=>{if(e.target.id==='ov')close()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden)close()});
@@ -225,12 +225,25 @@ Kategori pengeluaran: ${CATS.out.join(', ')}. Kategori pemasukan: ${CATS.in.join
 Aturan: satu objek per baris mutasi. amount = angka Rupiah positif tanpa desimal (perhatikan format 1,234,567.00 vs 1.234.567,00). dir "out" untuk debit/DB/keluar, "in" untuk kredit/CR/masuk. date "YYYY-MM-DD"; jika tahun tidak tertulis di baris, ambil dari periode di header. desc = keterangan singkat (maks 80 karakter, buang nomor referensi panjang). Abaikan baris saldo awal, saldo akhir, total, header, dan teks iklan. Jika transaksi adalah top up / transfer ke atau dari rekening milik pengguna yang disebut di atas, isi transfer_account dengan nama rekening itu persis, selain itu "". opening_balance = saldo awal periode jika tertulis, selain itu null.
 Balas HANYA JSON: {"opening_balance":number|null,"transactions":[{"date":"","desc":"","amount":0,"dir":"out","category":"","transfer_account":""}]}
 ${extra||''}`}
-async function aiParse(text,acc,f){if(!model)return null;let all=[],ob=null;const add=r=>{if(r&&Array.isArray(r.transactions))all=all.concat(r.transactions);if(r&&typeof r.opening_balance==='number'&&ob===null)ob=r.opening_balance};
+let GKEY='',GMODEL='';
+async function pickModel(){if(GMODEL)return GMODEL;const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':GKEY}});const j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
+ const ok=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/',''));
+ if(CFG.geminiModel&&ok.includes(CFG.geminiModel))return GMODEL=CFG.geminiModel;
+ const ver=n=>parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/)||[])[1]||0);
+ const good=ok.filter(n=>/flash/.test(n)&&!/lite|image|tts|audio|live|exp|thinking|embed|8b/.test(n));
+ const stable=good.filter(n=>!/preview/.test(n));const pool=(stable.length?stable:good.length?good:ok.filter(n=>/gemini/.test(n))).sort((a,b)=>ver(b)-ver(a)||a.length-b.length);
+ if(!pool.length)throw new Error('Tidak ada model Gemini yang tersedia untuk kunci ini');return GMODEL=pool[0]}
+async function gem(parts){const m=await pickModel();const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':GKEY},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',temperature:0}})});
+ const j=await r.json();if(!r.ok)throw new Error(`${(j.error&&j.error.message)||('HTTP '+r.status)} (model ${m})`);
+ const t=((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('');if(!t)throw new Error('Gemini tidak mengembalikan jawaban (model '+m+')');return t}
+async function ask(prompt,pdf){if(GKEY){const parts=[{text:prompt}];if(pdf)parts.push({inline_data:{mime_type:'application/pdf',data:pdf}});return gem(parts)}
+ if(!model)throw new Error('Kunci API Gemini belum diisi (menu Anggota)');const r=await model.generateContent(pdf?[{text:prompt},{inlineData:{mimeType:'application/pdf',data:pdf}}]:prompt);return r.response.text()}
+async function aiParse(text,acc,f){if(!model&&!GKEY)return null;let all=[],ob=null;const add=r=>{if(r&&Array.isArray(r.transactions))all=all.concat(r.transactions);if(r&&typeof r.opening_balance==='number'&&ob===null)ob=r.opening_balance};
  if(f&&/\.pdf$/i.test(f.name)&&!$('#ipass').value&&f.size<15e6){$('#ist').textContent='Gemini sedang membaca PDF… (bisa 10–60 detik)';
-  const r=await model.generateContent([{text:aiPrompt(acc,'Dokumen terlampir sebagai PDF.')},{inlineData:{mimeType:'application/pdf',data:b64(await f.arrayBuffer())}}]);add(asJSON(r.response.text()));return{opening_balance:ob,transactions:all}}
+  add(asJSON(await ask(aiPrompt(acc,'Dokumen terlampir sebagai PDF.'),b64(await f.arrayBuffer()))));return{opening_balance:ob,transactions:all}}
  const head=text.slice(0,1500),chunks=[];let c='';text.split('\n').forEach(l=>{if(c.length+l.length>30000){chunks.push(c);c=''}c+=l+'\n'});if(c.trim())chunks.push(c);
  for(let i=0;i<chunks.length;i++){$('#ist').textContent=`Gemini sedang membaca rekening koran, bagian ${i+1}/${chunks.length}…`;
-  const r=await model.generateContent(aiPrompt(acc,`${i?`Header dokumen (konteks tahun/periode):\n<<<\n${head}\n>>>\n`:''}Teks bagian ${i+1}/${chunks.length}:\n<<<\n${chunks[i]}\n>>>`));add(asJSON(r.response.text()))}
+  add(asJSON(await ask(aiPrompt(acc,`${i?`Header dokumen (konteks tahun/periode):\n<<<\n${head}\n>>>\n`:''}Teks bagian ${i+1}/${chunks.length}:\n<<<\n${chunks[i]}\n>>>`))))}
  return{opening_balance:ob,transactions:all}}
 const EXH=['tanggal','jenis','kategori','rekening','ke rekening','catatan','jumlah'];
 function restoreExport(text){const R=csvRows(text.replace(/^﻿/,''));if(!R.length||R[0].map(c=>c.toLowerCase()).join('|')!==EXH.join('|'))return null;
@@ -243,8 +256,8 @@ function restoreExport(text){const R=csvRows(text.replace(/^﻿/,''));if(!R.leng
 $('[data-p=imp]').addEventListener('submit',async e=>{e.preventDefault();derive();const acc=A.find(a=>a.id===$('#iacc').value);if(!acc){toast('Tambahkan rekening dulu');open('acc');return}
  const f=$('#ifile').files[0],pasted=$('#itext').value.trim();if(!f&&!pasted){toast('Pilih file atau tempel teks mutasi');return}
  const go=$('#igo');go.disabled=true;$('#iprev').innerHTML='';
- try{let text=pasted;if(f){$('#ist').textContent='Membuka file…';try{text=await fileText(f,$('#ipass').value)}catch(err){if(err&&err.name==='PasswordException'){$('#ipw').hidden=false;$('#ist').textContent=err.code===2?'Kata sandi salah, coba lagi.':'PDF ini dikunci. Isi kata sandinya lalu klik Baca lagi.';$('#ipass').focus();return}throw err}}
-  if((!text||text.trim().length<20)&&!(f&&/\.pdf$/i.test(f.name)&&model&&!$('#ipass').value)){$('#ist').textContent='Tidak ada teks yang bisa dibaca dari file ini.';return}
+ try{let text=pasted;if(f){$('#ist').textContent='Membuka file…';try{text=await fileText(f,$('#ipass').value)}catch(err){if(err&&err.name==='PasswordException'){$('#ipw').hidden=false;$('#ist').textContent=err.code===2?'Kata sandi salah, coba lagi.':'PDF ini dikunci. Isi kata sandinya lalu klik Baca lagi.';$('#ipass').focus();return}if(/\.pdf$/i.test(f.name)&&(GKEY||model)){console.warn('pdf.js',err);text=''}else throw err}}
+  if((!text||text.trim().length<20)&&!(f&&/\.pdf$/i.test(f.name)&&(model||GKEY)&&!$('#ipass').value)){$('#ist').textContent='Tidak ada teks yang bisa dibaca dari file ini.';return}
   let res=null;const restored=text&&restoreExport(text);if(restored){restored();return}let aiErr='';try{res=await aiParse(text,acc,f)}catch(err){console.warn(err);const m=String(err&&err.message||err);aiErr=m.slice(0,300);if(/429|quota|RESOURCE_EXHAUSTED/i.test(m)){$('#ist').textContent='Kuota gratis Gemini sedang habis. Coba lagi beberapa menit lagi.';}res=null}
   if(!res||!res.transactions.length){const lp=localParse(text);if(lp&&lp.transactions.length)res=lp}
   if(!res||!res.transactions.length){$('#ist').textContent=(model?'Belum bisa mengenali transaksinya.':'Gemini belum aktif.')+(aiErr?' Pesan Gemini: '+aiErr:(model?' Gemini tidak menemukan transaksi di file ini.':''));return}
@@ -287,6 +300,12 @@ $('[data-p=mem]').addEventListener('submit',async e=>{e.preventDefault();const m
 $('#mlist').addEventListener('click',async e=>{const b=e.target.closest('[data-rm]');if(!b)return;if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Yakin?';setTimeout(()=>{b.dataset.armed='';b.textContent='Hapus'},3000);return}
  try{await deleteDoc(doc(fdb,'allowlist',b.dataset.rm));toast('Akses dicabut. Datanya tetap tersimpan');loadMembers()}catch(err){toast('Gagal: '+(err.code||err))}});
 
+
+/* ---------- kunci Gemini (disimpan di Firestore: settings/gemini) ---------- */
+{const f=$('[data-p=mem]'),box=document.createElement('div');box.innerHTML=`<hr style="border:0;border-top:1px solid var(--line);margin:22px 0 6px"><label for="gkey">Kunci API Gemini (Google AI Studio)</label><div style="display:flex;gap:8px"><input id="gkey" type="password" autocomplete="off" placeholder="AIza…"><button type="button" id="gsave" style="flex:none">Simpan</button></div><p class="muted" id="gstat">Dipakai semua anggota untuk membaca rekening koran. Hanya anggota yang login yang bisa membacanya.</p>`;f.appendChild(box);
+ $('#gsave').addEventListener('click',async()=>{const k=$('#gkey').value.trim();try{await setDoc(doc(fdb,'settings','gemini'),{key:k,updated:ymd(new Date())});GKEY=k;GMODEL='';$('#gkey').value='';
+  if(!k){$('#gstat').textContent='Kunci dihapus.';return}$('#gstat').textContent='Mengecek kunci…';try{$('#gstat').textContent='Kunci tersimpan dan berfungsi. Model: '+await pickModel()}catch(e){$('#gstat').textContent='Kunci tersimpan, tapi Gemini menolak: '+e.message}}catch(e){$('#gstat').textContent='Gagal menyimpan ('+(e.code||e.message)+'). Pastikan firestore.rules terbaru sudah di-Publish.'}})}
+async function loadKey(){try{const d=await getDoc(doc(fdb,'settings','gemini'));GKEY=d.exists()&&d.data().key||'';GMODEL=''}catch(e){console.warn('settings/gemini',e)}}
 /* ---------- login & boot ---------- */
 let unsub=null;
 function gate(mode,email){$('#gate').hidden=!mode;if(!mode)return;
@@ -301,7 +320,7 @@ onAuthStateChanged(auth,async u=>{if(unsub){unsub();unsub=null}col=null;docs.cle
  if(!u){gate('login');return}gate('wait');const email=String(u.email||'').toLowerCase(),isAdmin=email===ADMIN;let ok=isAdmin;
  if(!ok){try{ok=(await getDoc(doc(fdb,'allowlist',email))).exists()}catch(e){ok=false}}
  if(!ok){gate('denied',email);return}
- gate(null);$('#memBtn').hidden=!isAdmin;$('#who').textContent=email;status('Memuat data…');
+ gate(null);$('#memBtn').hidden=!isAdmin;loadKey();$('#who').textContent=email;status('Memuat data…');
  col=collection(fdb,'users',u.uid,'items');
  unsub=onSnapshot(col,{includeMetadataChanges:true},s=>{docs.clear();s.forEach(d=>docs.set(d.id,{...d.data(),id:d.id}));
    status(s.metadata.fromCache?'Offline: perubahan akan tersinkron saat online':s.metadata.hasPendingWrites?'Menyimpan…':'Tersinkron ke akunmu');render()},
