@@ -24,6 +24,12 @@ service cloud.firestore {
       allow list, write: if isAdmin();
     }
 
+    // Kunci API Gemini bersama: anggota boleh membaca, hanya admin yang boleh mengubah.
+    match /settings/{id} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+
     // Data keuangan: setiap orang HANYA bisa membaca & menulis miliknya sendiri.
     match /users/{uid}/items/{itemId} {
       allow read, write: if isMember() && request.auth.uid == uid;
