@@ -225,17 +225,22 @@ Kategori pengeluaran: ${CATS.out.join(', ')}. Kategori pemasukan: ${CATS.in.join
 Aturan: satu objek per baris mutasi. amount = angka Rupiah positif tanpa desimal (perhatikan format 1,234,567.00 vs 1.234.567,00). dir "out" untuk debit/DB/keluar, "in" untuk kredit/CR/masuk. date "YYYY-MM-DD"; jika tahun tidak tertulis di baris, ambil dari periode di header. desc = keterangan singkat (maks 80 karakter, buang nomor referensi panjang). Abaikan baris saldo awal, saldo akhir, total, header, dan teks iklan. Jika transaksi adalah top up / transfer ke atau dari rekening milik pengguna yang disebut di atas, isi transfer_account dengan nama rekening itu persis, selain itu "". opening_balance = saldo awal periode jika tertulis, selain itu null.
 Balas HANYA JSON: {"opening_balance":number|null,"transactions":[{"date":"","desc":"","amount":0,"dir":"out","category":"","transfer_account":""}]}
 ${extra||''}`}
-let GKEY='',GMODEL='';
+let GKEY='',GMODEL='',GLIST=[];
 async function pickModel(){if(GMODEL)return GMODEL;const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':GKEY}});const j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));
  const ok=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/',''));
- if(CFG.geminiModel&&ok.includes(CFG.geminiModel))return GMODEL=CFG.geminiModel;
- const ver=n=>parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/)||[])[1]||0);
- const good=ok.filter(n=>/flash/.test(n)&&!/lite|image|tts|audio|live|exp|thinking|embed|8b/.test(n));
- const stable=good.filter(n=>!/preview/.test(n));const pool=(stable.length?stable:good.length?good:ok.filter(n=>/gemini/.test(n))).sort((a,b)=>ver(b)-ver(a)||a.length-b.length);
- if(!pool.length)throw new Error('Tidak ada model Gemini yang tersedia untuk kunci ini');return GMODEL=pool[0]}
-async function gem(parts){const m=await pickModel();const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':GKEY},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',temperature:0}})});
- const j=await r.json();if(!r.ok)throw new Error(`${(j.error&&j.error.message)||('HTTP '+r.status)} (model ${m})`);
+ const ver=n=>parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/)||[])[1]||0),bad=/image|tts|audio|live|exp|thinking|embed|8b|robotics|computer/;
+ const tier=n=>/flash/.test(n)&&!/lite/.test(n)?(/preview/.test(n)?1:0):/flash-lite/.test(n)?(/preview/.test(n)?3:2):/pro/.test(n)?4:5;
+ GLIST=ok.filter(n=>/gemini/.test(n)&&!bad.test(n)).sort((x,y)=>tier(x)-tier(y)||ver(y)-ver(x)||x.length-y.length);
+ if(CFG.geminiModel&&ok.includes(CFG.geminiModel))GLIST=[CFG.geminiModel,...GLIST.filter(n=>n!==CFG.geminiModel)];
+ if(!GLIST.length)throw new Error('Tidak ada model Gemini yang tersedia untuk kunci ini');return GMODEL=GLIST[0]}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function gemOnce(m,parts){const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':GKEY},body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',temperature:0}})});
+ const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(`${(j.error&&j.error.message)||('HTTP '+r.status)} (model ${m})`);e.busy=[429,500,503,504].includes(r.status)||/demand|overload|unavailable|exhausted/i.test(e.message);throw e}
  const t=((j.candidates||[])[0]?.content?.parts||[]).map(p=>p.text||'').join('');if(!t)throw new Error('Gemini tidak mengembalikan jawaban (model '+m+')');return t}
+async function gem(parts){await pickModel();let last;const tries=GLIST.slice(0,4);
+ for(let i=0;i<tries.length;i++){const m=tries[i];for(let k=0;k<2;k++){try{const t=await gemOnce(m,parts);GMODEL=m;return t}catch(e){last=e;if(!e.busy)throw e;$('#ist').textContent=`Model ${m} sedang sibuk, mencoba lagi…`;await sleep(k?6000:2500)}}
+  if(tries[i+1])$('#ist').textContent=`Model ${m} sibuk, beralih ke ${tries[i+1]}…`}
+ throw last}
 async function ask(prompt,pdf){if(GKEY){const parts=[{text:prompt}];if(pdf)parts.push({inline_data:{mime_type:'application/pdf',data:pdf}});return gem(parts)}
  if(!model)throw new Error('Kunci API Gemini belum diisi (menu Anggota)');const r=await model.generateContent(pdf?[{text:prompt},{inlineData:{mimeType:'application/pdf',data:pdf}}]:prompt);return r.response.text()}
 async function aiParse(text,acc,f){if(!model&&!GKEY)return null;let all=[],ob=null;const add=r=>{if(r&&Array.isArray(r.transactions))all=all.concat(r.transactions);if(r&&typeof r.opening_balance==='number'&&ob===null)ob=r.opening_balance};
